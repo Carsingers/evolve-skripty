@@ -29,6 +29,14 @@
     }
   })();
 
+  /* 0000. Pás jmen je ve stránce dvakrát kvůli nekonečnému posunu.
+     Druhou kopii čtečky nečtou a bez animací se neukazuje. */
+  $$('.hero_logos-track').forEach(function (t) {
+    var p = [].slice.call(t.children), n = p.length / 2;
+    if (n % 1 || !n || p[0].textContent !== p[n].textContent) return;
+    p.slice(n).forEach(function (x) { x.setAttribute('aria-hidden', 'true'); if (REDUCED) x.style.display = 'none'; });
+  });
+
   /* 000. Rok v patičce se drží aktuální sám. */
   $$('.footer_bottom p').forEach(function (p) {
     if (/^©\s*\d{4}/.test(p.textContent)) p.textContent = p.textContent.replace(/\d{4}/, Math.max(2026, new Date().getFullYear()));
@@ -498,7 +506,7 @@
     }
     zmer();
     addEventListener('resize', function () { clearTimeout(cas); cas = setTimeout(zmer, 200); });
-    var i = 0, timer = null, rozjeto = false;
+    var i = 0, timer = null, rozjeto = false, odklad = null;
     function odpocet(c) { if (REDUCED) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
     function open(card) {
       cards.forEach(function (c) {
@@ -525,7 +533,7 @@
     if (!REDUCED) {
       // se skriptem se první krok zavře a otevře až animací
       cards.forEach(function (c) { var pan = panel(c); stav(c, false); if (pan) pan.hidden = true; });
-      var spust = function () { if (rozjeto) return; rozjeto = true; setTimeout(function () { open(cards[0]); start(); }, 2400); };
+      var spust = function () { if (rozjeto) return; rozjeto = true; odklad = setTimeout(function () { odklad = null; open(cards[0]); start(); }, 2400); };
       if (IO) {
         var io = new IntersectionObserver(function (es, o) { es.forEach(function (e) { if (e.isIntersecting) { spust(); o.unobserve(e.target); } }); }, { threshold: 0.25 });
         io.observe(row);
@@ -536,13 +544,16 @@
     var t = null;
     cards.forEach(function (c) {
       var h = c.querySelector(':scope > h3');
-      function hned() { clearTimeout(t); if (!c.classList.contains('is-active')) open(c); }
+      // Kdo si krok vybere sám, tomu ho automatické střídání nepřepne:
+      // zruší se čekající spuštění i běžící časovač (znovu až po odjetí myší).
+      function prevezmi() { clearTimeout(t); clearTimeout(odklad); odklad = null; rozjeto = true; stop(); }
+      function hned() { prevezmi(); if (!c.classList.contains('is-active')) open(c); }
       c.addEventListener('click', hned);
       if (h) {
         h.addEventListener('focus', hned);
         h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hned(); } });
       }
-      c.addEventListener('mouseenter', function () { clearTimeout(t); t = setTimeout(function () { if (!c.classList.contains('is-active')) open(c); }, 110); });
+      c.addEventListener('mouseenter', function () { clearTimeout(t); t = setTimeout(function () { prevezmi(); if (!c.classList.contains('is-active')) open(c); }, 110); });
       c.addEventListener('mouseleave', function () { clearTimeout(t); });
     });
   })();
@@ -976,14 +987,19 @@
     var map = {};
     links.forEach(function (a) { var id = a.getAttribute('href').split('#')[1]; var s = id && D.getElementById(id); if (s) map[id] = a; });
     var ids = Object.keys(map); if (!ids.length) return;
+    // „Jak pracujeme“ má dvě sekce, odkaz vede na první z nich.
+    if (map.spoluprace) map['jak-pracujeme'] = map.spoluprace;
+    // Sledují se všechny sekce: v těch bez odkazu (úvod, situace, otázky)
+    // zvýraznění zmizí, jinak by v menu zůstala svítit předchozí položka.
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (en) {
-        var a = map[en.target.id]; if (!a || !en.isIntersecting) return;
-        links.forEach(function (l) { l.removeAttribute('aria-current'); });
-        a.setAttribute('aria-current', 'true');
+        if (!en.isIntersecting) return;
+        var a = map[en.target.id];
+        links.forEach(function (l) { if (l !== a) l.removeAttribute('aria-current'); });
+        if (a) a.setAttribute('aria-current', 'true');
       });
     }, { rootMargin: '-45% 0px -45% 0px' });
-    ids.forEach(function (id) { io.observe(D.getElementById(id)); });
+    $$('.section_hero, .section_layout').forEach(function (s) { io.observe(s); });
   })();
 
   /* 18. Video jako popup. Přehrávač vyroste ze spouštěče (FLIP), iframe

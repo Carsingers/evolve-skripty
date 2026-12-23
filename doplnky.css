@@ -57,3 +57,17 @@ html.cookies-open .footer_component{padding-bottom:calc(var(--cookies-h,0px) + 1
 /* Hlavička na mobilu: logo a tlačítko na jednom řádku (dřív se tlačítko lámalo pod logo). */
 @media (max-width:479px){.navbar_container{column-gap:.75rem}.navbar_button-wrapper .button{font-size:.8125rem}}
 @media (max-width:379px){.navbar_button-wrapper .button{font-size:.75rem}}
+
+/* Sjednocení sekcí (kontrola konzistence 23. 12. 2026) */
+/* Úvodní odstavec vedle nadpisu začíná ve všech sekcích na stejné svislici. */
+@media (min-width:992px){.section-header_component:not(.w-variant-4f05347d-4490-b8cc-7e4d-2727d483c281,.w-variant-39d1ae06-10b7-a7e7-8927-524ef4fa9a34){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}}
+/* Úvod sekce První kroky má stejnou velikost a barvu jako ostatní. */
+#prvni-kroky .section-header_intro{font-size:var(--_typography---size--regular);line-height:1.62;color:var(--_theme---text--muted)}
+/* Fotky mají všude ostré rohy jako buňky, ve kterých leží. */
+.team_image,#prvni-kroky .who_image,#prvni-kroky :has(> .who_image){border-radius:0}
+/* Prázdné kolečko u citace se ukáže, až v něm bude fotka. */
+.quote_avatar:empty{display:none}
+/* Popisek videa v úvodu: kontrast nad 4,5 : 1. */
+.section_hero .video-button_subtitle{color:var(--_primitives---neutral--on-navy-dim)}
+/* Na užších obrazovkách má čára pod textem situace odstup. */
+@media (max-width:991px){.ev-sit .situation_viz{margin-top:1.25rem}}
