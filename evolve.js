@@ -1146,11 +1146,12 @@
       nastavAdresu('#' + pripady[i].id, false);
       zpetNa = odkazNa(i) || zpetNa;
     }
-    odkazy.forEach(function (a) {
+    // Vedle dlaždic otevírají detail i tlačítka v textu (příběh Zeppelinu).
+    $$('.main-wrapper a[href*="#pripad-"]').forEach(function (a) {
       var i = index(a.hash);
       if (i < 0) return;
       a.setAttribute('aria-haspopup', 'dialog');
-      var karta = a.closest('.cells_item');
+      var karta = odkazy.indexOf(a) > -1 && a.closest('.cells_item');
       if (karta) karta.classList.add('ev-pripad');
       a.addEventListener('click', function (e) {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
