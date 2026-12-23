@@ -39,6 +39,11 @@
     }
   })();
 
+  // Formulář poptávky (blok 20) opustí patičku dřív, než se začne měřit její
+  // výška, jinak by závěrečná sekce po načtení poskočila.
+  var POPTAVKA = window.HTMLDialogElement && D.querySelector('.form_component[data-poptavka]');
+  if (POPTAVKA) POPTAVKA.parentNode.removeChild(POPTAVKA);
+
   /* 0000. Pás jmen je ve stránce dvakrát kvůli nekonečnému posunu.
      Druhou kopii čtečky nečtou a bez animací se neukazuje. */
   $$('.hero_logos-track').forEach(function (t) {
@@ -1229,8 +1234,8 @@
      se otevírá v okně. Vede na něj každý odkaz s kotvou #poptavka a jde ho
      poslat i přímo adresou. Bez skriptu zůstane formulář dole na stránce. */
   (function () {
-    var f = D.querySelector('.form_component[data-poptavka]');
-    if (!f || !window.HTMLDialogElement) return;
+    var f = POPTAVKA;
+    if (!f) return;
     var KOTVA = '#' + f.id, zpet = null, dole = false;
     var d = el('dialog', 'fdlg', '<button class="pdlgB fdlgX" type="button" aria-label="Zavřít formulář"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>');
     var nadpis = f.querySelector('.form_heading'), uvod = f.querySelector('.form_lead');
