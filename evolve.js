@@ -12,6 +12,28 @@
   function el(tag, cls, html) { var e = D.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
   R.classList.add('ev-js');
 
+  /* 00. Česká sazba: jednopísmenné předložky a spojky, čísla s jednotkou
+     a tisíce drží na řádku pohromadě. Texty v Designeru zůstávají čisté,
+     pevné mezery doplní skript, takže platí i pro texty přidané později. */
+  (function () {
+    var vynech = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|CODE|PRE)$/;
+    var w = D.createTreeWalker(D.body, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+      if (vynech.test(n.parentNode.nodeName) || !/\S \S/.test(' ' + n.data) && !/ $/.test(n.data)) continue;
+      var t = n.data
+        .replace(/(^|[\s(„])([ksvzouai]) (?=\S|$)/gi, '$1$2\u00a0')
+        .replace(/([\s\u00a0][ksvzouai]) (?=\S|$)/gi, '$1\u00a0')
+        .replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0')
+        .replace(/(\d) (?=(?:%|Kč|let|roky?|minut|měsíc|systém|lid|firem|klient))/g, '$1\u00a0');
+      if (t !== n.data) n.data = t;
+    }
+  })();
+
+  /* 000. Rok v patičce se drží aktuální sám. */
+  $$('.footer_bottom p').forEach(function (p) {
+    if (/^©\s*\d{4}/.test(p.textContent)) p.textContent = p.textContent.replace(/\d{4}/, Math.max(2026, new Date().getFullYear()));
+  });
+
   // Tmavá sekce = podklad s nízkým jasem. Čte se ze stylu, ne z varianty
   // komponenty, aby to fungovalo pro každou tmavou sekci na webu.
   function tmava(x) {
@@ -1015,5 +1037,129 @@
     d.addEventListener('click', function (e) { if (e.target === d) zavri(); });
     d.addEventListener('cancel', zastav);
     d.addEventListener('close', function () { zastav(); if (d._zpet) d._zpet.focus(); });
+  })();
+
+  /* 19. Případové studie: detail vyjede zprava. Obsah je v sekci Reference
+     jako běžné prvky (.case_list > .case_component s ID), dlaždice na něj
+     vede kotvou (.ref_link). Bez skriptu detaily zůstanou pod dlaždicemi.
+     Adresa nese kotvu případu, takže jde poslat odkazem; Zpět panel zavře. */
+  (function () {
+    var seznam = D.querySelector('.case_list');
+    if (!seznam || !window.HTMLDialogElement) return;
+    var pripady = $$(':scope > .case_component[id]', seznam);
+    var odkazy = $$('a.ref_link[href*="#"]');
+    if (!pripady.length || !odkazy.length) return;
+    var SIPKA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    var d = el('dialog', 'pdlg');
+    d.innerHTML = '<div class="pdlgBar"><p class="pdlgPoc">Případová studie <b></b></p>' +
+      '<button class="pdlgB je-zpet" type="button" aria-label="Předchozí případová studie">' + SIPKA + '</button>' +
+      '<button class="pdlgB je-dal" type="button" aria-label="Další případová studie">' + SIPKA + '</button>' +
+      '<button class="pdlgB je-zavri" type="button" aria-label="Zavřít detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+      '<div class="pdlgTelo"></div>';
+    var telo = d.querySelector('.pdlgTelo'), pocet = d.querySelector('.pdlgPoc b'), zavriB = d.querySelector('.je-zavri');
+    pripady.forEach(function (p) {
+      p.hidden = true;
+      var t = p.querySelector('.case_title');
+      if (t) { t.id = p.id + '-nadpis'; t.tabIndex = -1; }
+      telo.appendChild(p);
+    });
+    // Výzva na konci panelu: kopie hlavního tlačítka webu, ať drží stejný vzhled i cíl.
+    var vzor = D.querySelector('.main-wrapper a.button[href="#prvni-kroky"]');
+    if (vzor) {
+      var pata = el('div', 'pdlgPata', '<p>Řešíte něco podobného?</p>');
+      pata.appendChild(vzor.cloneNode(true));
+      telo.appendChild(pata);
+      pata.querySelector('a').addEventListener('click', function () {
+        nastavAdresu('', false); zpetNa = null; hned();
+      });
+    }
+    seznam.hidden = true;
+    D.body.appendChild(d);
+
+    var ted = -1, zpetNa = null, vlozeno = false, zavira = false;
+    function index(hash) { for (var i = 0; i < pripady.length; i++) if ('#' + pripady[i].id === hash) return i; return -1; }
+    function odkazNa(i) { return odkazy.filter(function (a) { return index(a.hash) === i; })[0] || null; }
+    function nastavAdresu(hash, nova) {
+      history[nova ? 'pushState' : 'replaceState'](null, '', location.pathname + location.search + hash);
+    }
+    function ukaz(i, smer) {
+      ted = i;
+      pripady.forEach(function (p, j) { p.hidden = j !== i; });
+      pocet.textContent = (i + 1) + ' / ' + pripady.length;
+      d.setAttribute('aria-labelledby', pripady[i].id + '-nadpis');
+      telo.scrollTop = 0;
+      if (smer && !REDUCED && pripady[i].animate) {
+        pripady[i].animate([{ opacity: 0, transform: 'translateX(' + smer * 28 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
+      }
+    }
+    function otevri(i, spoustec) {
+      ukaz(i, 0);
+      if (d.open) return;
+      zpetNa = spoustec || null;
+      // místo po posuvníku drží odsazení, ať stránka pod panelem neuskočí
+      R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
+      R.classList.add('ma-panel');
+      d.classList.remove('zavira');
+      d.showModal();
+      zavriB.focus({ preventScroll: true });
+    }
+    function hned() {
+      d.classList.remove('zavira'); zavira = false; vlozeno = false;
+      R.classList.remove('ma-panel');
+      R.style.paddingRight = '';
+      if (d.open) d.close();
+      if (zpetNa) zpetNa.focus({ preventScroll: true });
+      zpetNa = null;
+    }
+    function zavri() {
+      if (!d.open || zavira) return;
+      zavira = true;
+      if (REDUCED) { hned(); return; }
+      d.classList.add('zavira');
+      setTimeout(hned, 340);
+    }
+    // Zavření z panelu uklidí i adresu: buď krokem zpět, nebo přepisem.
+    function zavriSAdresou() {
+      if (zavira) return;
+      if (vlozeno) { vlozeno = false; history.back(); } else nastavAdresu('', false);
+      zavri();
+    }
+    function posun(o) {
+      var i = (ted + o + pripady.length) % pripady.length;
+      ukaz(i, o);
+      nastavAdresu('#' + pripady[i].id, false);
+      zpetNa = odkazNa(i) || zpetNa;
+    }
+    odkazy.forEach(function (a) {
+      var i = index(a.hash);
+      if (i < 0) return;
+      a.setAttribute('aria-haspopup', 'dialog');
+      var karta = a.closest('.cells_item');
+      if (karta) karta.classList.add('ev-pripad');
+      a.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+        e.preventDefault();
+        nastavAdresu(a.hash, true); vlozeno = true;
+        otevri(i, a);
+      });
+    });
+    d.querySelector('.je-zpet').addEventListener('click', function () { posun(-1); });
+    d.querySelector('.je-dal').addEventListener('click', function () { posun(1); });
+    zavriB.addEventListener('click', zavriSAdresou);
+    d.addEventListener('cancel', function (e) { e.preventDefault(); zavriSAdresou(); });
+    // Zavírá jen stisk i puštění na pozadí, ne tažení výběru textu z panelu ven.
+    var dole = false;
+    d.addEventListener('pointerdown', function (e) { dole = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target === d && dole) zavriSAdresou(); });
+    addEventListener('popstate', function () {
+      var i = index(location.hash);
+      if (i < 0) zavri(); else { vlozeno = false; otevri(i, odkazNa(i)); }
+    });
+    var start = index(location.hash);
+    if (start > -1) {
+      var cil = odkazNa(start);
+      if (cil) cil.closest('.cells_component').scrollIntoView({ block: 'center', behavior: 'instant' });
+      otevri(start, cil);
+    }
   })();
 })();
