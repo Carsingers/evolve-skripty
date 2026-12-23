@@ -5,9 +5,19 @@
    Global Styles (webflow/global-styles.html). */
 (function () {
   'use strict';
+  // Ve Webflow (Designer, náhled se zapnutým vlastním kódem) drží stránku React.
+  // Skript v ní přesouvá prvky a React by při dalším překreslení spadl na bílou
+  // stránku, proto se tu nespouští. Web na *.webflow.io a ostré doméně běží celý.
+  if (/(^|\.)webflow\.com$/.test(location.hostname)) return;
   var D = document, R = D.documentElement;
   var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var IO = 'IntersectionObserver' in window;
+  // Telefon a tablet: žádný nekonečný pohyb. Pozadí se nakreslí jednou, karty,
+  // záložky ani fotky se samy nestřídají, posun fotek při scrollu je vypnutý.
+  // Náběhy při příjezdu a všechno, co spustí dotyk, zůstává.
+  var KLID = matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)').matches;
+  function videt(e) { if (D.hidden) return false; var b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }
+  if (KLID) R.classList.add('ev-klid');
   function $$(s, r) { return [].slice.call((r || D).querySelectorAll(s)); }
   function el(tag, cls, html) { var e = D.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
   R.classList.add('ev-js');
@@ -37,6 +47,12 @@
     p.slice(n).forEach(function (x) { x.setAttribute('aria-hidden', 'true'); if (REDUCED) x.style.display = 'none'; });
   });
 
+  /* 0000b. Pás jmen a plavání dlaždic v heru běží, jen když jsou na očích. */
+  if (IO) $$('.hero_logos-window, .heroArt').forEach(function (x) {
+    x.classList.add('ev-stoji');
+    new IntersectionObserver(function (es) { x.classList.toggle('ev-stoji', !es[es.length - 1].isIntersecting); }).observe(x);
+  });
+
   /* 000. Rok v patičce se drží aktuální sám. */
   $$('.footer_bottom p').forEach(function (p) {
     if (/^©\s*\d{4}/.test(p.textContent)) p.textContent = p.textContent.replace(/\d{4}/, Math.max(2026, new Date().getFullYear()));
@@ -59,7 +75,7 @@
         if (x.getBoundingClientRect().top < innerHeight) udelej(x); else zbyva++;
       });
       if (!zbyva) clearInterval(t);
-    }, ms || 500);
+    }, KLID ? 1500 : ms || 500);
   }
 
   /* 0. Tlačítka jako v návrhu: na najetí vyjede zleva kroužek se šipkou,
@@ -109,7 +125,7 @@
       sec.insertBefore(c, sec.firstChild);
       return c;
     });
-    var grainPat = null, uspora = 0;
+    var grainPat = null, uspora = KLID ? 1 : 0;
     function grain(x) {
       if (grainPat) return grainPat;
       var g = D.createElement('canvas'); g.width = g.height = 160;
@@ -148,7 +164,8 @@
       var c = P.c; if (!c.clientWidth || !P.vis) return;
       var f = fit(c), x = f[0], w = f[1], h = f[2];
       x.clearRect(0, 0, w, h);
-      var sd = P.seed, t = performance.now() / 1000;
+      var sd = P.seed, t = KLID ? 6 : performance.now() / 1000;
+      if (KLID) P.k = 1;
       if (P.on) { P.tx = P.mx; P.ty = P.my; }
       else {
         // dvě nesouměřitelné periody, 38 s a 29 s: dráha se neopakuje
@@ -205,8 +222,19 @@
       if (!s.classList.contains('ev-odhal') || !hlavni) return null;
       return hlavni.getBoundingClientRect().bottom < innerHeight;
     }
+    // Klidový režim: jeden snímek na sekci, znovu jen když se změní její rozměr.
+    function jednou() {
+      bezi = false;
+      state.forEach(function (P) {
+        var z = zaverVidet(P); if (z !== null) P.vis = z;
+        var w = P.c.clientWidth, h = P.c.clientHeight;
+        if (!P.vis || !w || (P.w === w && Math.abs(P.h - h) < 2)) return;
+        P.w = w; P.h = h; P.init = false; draw(P);
+      });
+    }
     addEventListener('scroll', function () { probud(); }, { passive: true });
     function loop(ts) {
+      if (KLID) { jednou(); return; }
       var i, hover = false;
       for (i = 0; i < state.length; i++) { var z = zaverVidet(state[i]); if (z !== null) state[i].vis = z; }
       for (i = 0; i < state.length; i++) if (state[i].on) hover = true;
@@ -305,6 +333,7 @@
       fotky.forEach(function (f) { io.observe(f); });
       pojistka(fotky, function (f) { return f.classList.contains('odkryta'); }, odkryj);
     } else fotky.forEach(odkryj);
+    if (KLID) return;
     var ceka = false;
     function posun() {
       ceka = false;
@@ -405,11 +434,12 @@
         b.classList.toggle('bez-vodorovne', n >= 2 && k === n - 2);
         b.classList.remove('odpocita');
       });
+      if (KLID) return;
       void bunky[n].offsetWidth;
       bunky[n].classList.add('odpocita');
     }
-    function dal() { ukaz((i + 1) % bunky.length); }
-    function start() { if (REDUCED || timer) return; timer = setInterval(dal, 5200); }
+    function dal() { if (videt(m)) ukaz((i + 1) % bunky.length); }
+    function start() { if (REDUCED || KLID || timer) return; timer = setInterval(dal, 5200); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     bunky.forEach(function (b, k) {
       b.setAttribute('tabindex', '0');
@@ -522,7 +552,7 @@
     zmer();
     addEventListener('resize', function () { clearTimeout(cas); cas = setTimeout(zmer, 200); });
     var i = 0, timer = null, rozjeto = false, odklad = null;
-    function odpocet(c) { if (REDUCED) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
+    function odpocet(c) { if (REDUCED || KLID) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
     function open(card) {
       cards.forEach(function (c) {
         var pan = panel(c); if (!pan) return;
@@ -542,8 +572,8 @@
         c.classList.toggle('bez-vodorovne', pred);
       });
     }
-    function dal() { open(cards[(i + 1) % cards.length]); }
-    function start() { if (REDUCED || timer) return; timer = setInterval(dal, 5200); }
+    function dal() { if (videt(row)) open(cards[(i + 1) % cards.length]); }
+    function start() { if (REDUCED || KLID || timer) return; timer = setInterval(dal, 5200); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     if (!REDUCED) {
       // se skriptem se první krok zavře a otevře až animací
@@ -617,7 +647,7 @@
      adresy oddělené svislítkem). Běží jen když je na ně vidět. */
   (function () {
     var sloty = $$('[data-fotky]');
-    if (!sloty.length || REDUCED || !IO) return;
+    if (!sloty.length || REDUCED || KLID || !IO) return;
     sloty.forEach(function (slot, idx) {
       var zdroje = slot.getAttribute('data-fotky').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
       var a = slot.querySelector('img');
@@ -955,7 +985,7 @@
       posunJezdce();
       if (auto && !REDUCED) { void tabs[i].offsetWidth; tabs[i].classList.add('run'); }
     }
-    function start() { if (rucne || REDUCED) return; stop(); show(cur, true); timer = setInterval(function () { show((cur + 1) % tabs.length, true); }, DWELL); }
+    function start() { if (rucne || REDUCED || KLID) return; stop(); show(cur, true); timer = setInterval(function () { show((cur + 1) % tabs.length, true); }, DWELL); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     var start0 = tabs.findIndex(function (t) { return t.getAttribute('aria-selected') === 'true'; });
     show(start0 < 0 ? 0 : start0, false);

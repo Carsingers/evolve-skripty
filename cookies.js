@@ -23,6 +23,9 @@
    KONFIG.verze, KONFIG.gtm, KONFIG.blokovat, KONFIG.klic a platnost souhlasu musí sedět s hlavicka.js. */
 (function () {
   "use strict";
+  /* Ve Webflow (Designer i náhled se zapnutým vlastním kódem) se lišta nespouští: přesouvá se do body a to
+     Reactu, který tam stránku drží, rozbije překreslení = bílá stránka. Na *.webflow.io a ostré doméně běží. */
+  if (/(^|\.)webflow\.com$/.test(location.hostname)) return;
   var KONFIG = {
     verze: "2026-12-23",              /* datum textu lišty (RRRR-MM-DD); změna textu = nová verze = všichni se zeptají znovu */
     gtm: "GTM-PPJH29V6",                   /* kontejner klienta; prázdné = lišta jen eviduje volbu */

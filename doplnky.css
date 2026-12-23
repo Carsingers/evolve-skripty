@@ -71,3 +71,15 @@ html.cookies-open .footer_component{padding-bottom:calc(var(--cookies-h,0px) + 1
 .section_hero .video-button_subtitle{color:var(--_primitives---neutral--on-navy-dim)}
 /* Na užších obrazovkách má čára pod textem situace odstup. */
 @media (max-width:991px){.ev-sit .situation_viz{margin-top:1.25rem}}
+
+/* Výkon: co není vidět, stojí. Na telefonu a tabletu (ev-klid, viz evolve.js) dlaždice neplavou,
+   v heru je jen jedna, rozsvícená fotka bez rozostřené záře a fotky v sekcích nemají vlastní vrstvu. */
+.ev-stoji .hero_logos-track,.ev-stoji .dcard{animation-play-state:paused!important}
+.ev-klid .dcard.in{animation:none!important}
+.ev-klid .ev-poc{display:none}
+.js-foto.ev-klid .ev-foto img{will-change:auto}
+@media (max-width:767px){
+.hero_visual{filter:none}
+.hero_visual-image:not(.is-lit),.hero_glow{display:none}
+.w-mod-js .section_hero .hero_visual-image.is-lit{position:static;width:auto;opacity:1;animation:none;transition:none}
+}

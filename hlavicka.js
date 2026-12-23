@@ -6,6 +6,7 @@
       (verze textu, kontejner, blokované značky, klíč, platnost 365 dní). */
 (function () {
   "use strict";
+  if (/(^|\.)webflow\.com$/.test(location.hostname)) return; /* Designer: viz cookies.js */
   var D = document, CDN = "https://cdn.prod.website-files.com/6afac6ed2026f8f6c14df738/";
   function ikony() {
     var vychozi = D.querySelectorAll('link[href*="/img/favicon.ico"],link[href*="/img/webclip.png"]');
