@@ -1125,7 +1125,7 @@
       telo.appendChild(p);
     });
     // Výzva na konci panelu: kopie hlavního tlačítka webu, ať drží stejný vzhled i cíl.
-    var vzor = D.querySelector('.main-wrapper a.button[href="#prvni-kroky"]');
+    var vzor = D.querySelector('.main-wrapper a.button[href$="#poptavka"]');
     if (vzor) {
       var pata = el('div', 'pdlgPata', '<p>Řešíte něco podobného?</p>');
       pata.appendChild(vzor.cloneNode(true));
@@ -1223,5 +1223,76 @@
       if (cil) cil.closest('.cells_component').scrollIntoView({ block: 'center', behavior: 'instant' });
       otevri(start, cil);
     }
+  })();
+
+  /* 20. Poptávka konzultace: formulář z patičky (.form_component, #poptavka)
+     se otevírá v okně. Vede na něj každý odkaz s kotvou #poptavka a jde ho
+     poslat i přímo adresou. Bez skriptu zůstane formulář dole na stránce. */
+  (function () {
+    var f = D.querySelector('.form_component[data-poptavka]');
+    if (!f || !window.HTMLDialogElement) return;
+    var KOTVA = '#' + f.id, zpet = null, dole = false;
+    var d = el('dialog', 'fdlg', '<button class="pdlgB fdlgX" type="button" aria-label="Zavřít formulář"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>');
+    var nadpis = f.querySelector('.form_heading'), uvod = f.querySelector('.form_lead');
+    if (nadpis) { nadpis.tabIndex = -1; d.setAttribute('aria-labelledby', nadpis.id); }
+    if (uvod) d.setAttribute('aria-describedby', uvod.id);
+    // Bez ID nemá webflow.js na co posouvat stránku ani čím měnit adresu.
+    f.removeAttribute('id');
+    // Výchozí ukázkový text polí z Webflow, popisek nese štítek nad polem.
+    $$('[placeholder="Example text"]', f).forEach(function (x) { x.removeAttribute('placeholder'); });
+    d.appendChild(f);
+    D.body.appendChild(d);
+
+    function otevri(spoustec) {
+      if (d.open) return;
+      zpet = spoustec || null;
+      R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
+      R.classList.add('ma-panel');
+      d.classList.remove('zavira');
+      d.showModal();
+      // Na dotyku nevyskočí klávesnice přes nadpis, na počítači se rovnou píše.
+      var cil = KLID || d.classList.contains('je-hotovo') ? nadpis : f.querySelector('input:not([type=hidden])');
+      if (cil) cil.focus({ preventScroll: true });
+      d.scrollTop = 0;
+    }
+    function hned() {
+      d.classList.remove('zavira');
+      R.classList.remove('ma-panel');
+      R.style.paddingRight = '';
+      if (d.open) d.close();
+      if (location.hash === KOTVA) history.replaceState(null, '', location.pathname + location.search);
+      // Tlačítko v zavřeném panelu případovky fokus nepřijme, vrátí se do hlavičky.
+      if (zpet && !zpet.offsetParent) zpet = D.querySelector('.navbar_component a[href$="' + KOTVA + '"]');
+      if (zpet) zpet.focus({ preventScroll: true });
+      zpet = null;
+    }
+    function zavri() {
+      if (!d.open || d.classList.contains('zavira')) return;
+      if (REDUCED) { hned(); return; }
+      d.classList.add('zavira');
+      setTimeout(hned, 240);
+    }
+    $$('a[href$="' + KOTVA + '"]').forEach(function (a) { a.setAttribute('aria-haspopup', 'dialog'); });
+    D.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href$="' + KOTVA + '"]');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      otevri(a);
+    });
+    d.querySelector('.fdlgX').addEventListener('click', zavri);
+    d.addEventListener('cancel', function (e) { e.preventDefault(); zavri(); });
+    // Zavírá jen stisk i puštění na pozadí, ne tažení výběru textu z okna ven.
+    d.addEventListener('pointerdown', function (e) { dole = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target === d && dole) zavri(); });
+    addEventListener('hashchange', function () { if (location.hash === KOTVA) otevri(null); });
+    if (location.hash === KOTVA) otevri(null);
+
+    // Po odeslání nechá jen poděkování a ohlásí konverzi měření (bez osobních údajů).
+    var ok = f.querySelector('.w-form-done');
+    if (ok) new MutationObserver(function () {
+      if (d.classList.contains('je-hotovo') || getComputedStyle(ok).display === 'none') return;
+      d.classList.add('je-hotovo');
+      (window.dataLayer = window.dataLayer || []).push({ event: 'poptavka_odeslana' });
+    }).observe(ok, { attributes: true, attributeFilter: ['style', 'class'] });
   })();
 })();
