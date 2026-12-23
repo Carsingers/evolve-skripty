@@ -109,7 +109,7 @@
       sec.insertBefore(c, sec.firstChild);
       return c;
     });
-    var grainPat = null;
+    var grainPat = null, uspora = 0;
     function grain(x) {
       if (grainPat) return grainPat;
       var g = D.createElement('canvas'); g.width = g.height = 160;
@@ -118,7 +118,7 @@
       gx.putImageData(im, 0, 0); grainPat = x.createPattern(g, 'repeat'); return grainPat;
     }
     function fit(c) {
-      var dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+      var dpr = uspora ? 1 : Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
       return [x, w, h];
@@ -183,6 +183,20 @@
     }
     // kreslí se jen to, co je vidět; bez kurzoru stačí 30 snímků za vteřinu
     var bezi = false, minuly = 0;
+    // Úspora na slabších zařízeních: když stránka po načtení drží pod zhruba
+    // 30 snímků za vteřinu, kreslí se nejdřív v základním rozlišení a řidčeji
+    // (1), a když to nestačí, pruhy zůstanou stát a ožijí jen pod kurzorem (2).
+    var posledni = 0, mereno = 0, soucet = 0, odkdy = Infinity;
+    function hlidej(ts) {
+      var dt = ts - posledni; posledni = ts;
+      if (uspora > 1 || ts < odkdy || dt > 1000 || dt <= 0) return;
+      mereno++; soucet += dt;
+      if (mereno < 24) return;
+      if (soucet / mereno > 34) uspora++;
+      mereno = soucet = 0;
+    }
+    function nacteno() { odkdy = performance.now() + 800; }
+    if (D.readyState === 'complete') nacteno(); else addEventListener('load', nacteno);
     // Odkrývaný závěr je fixní, pozorovatel by ho hlásil pořád jako vidět.
     // Kreslí se, jen když nad ním obsah stránky skutečně odjel.
     var hlavni = D.querySelector('.main-wrapper');
@@ -196,14 +210,15 @@
       var i, hover = false;
       for (i = 0; i < state.length; i++) { var z = zaverVidet(state[i]); if (z !== null) state[i].vis = z; }
       for (i = 0; i < state.length; i++) if (state[i].on) hover = true;
-      if (!hover && ts - minuly < 32) { requestAnimationFrame(loop); return; }
+      hlidej(ts);
+      if (!hover && ts - minuly < (uspora ? 64 : 32)) { requestAnimationFrame(loop); return; }
       minuly = ts;
       var prace = false;
       for (i = 0; i < state.length; i++) {
         if (!state[i].vis || !state[i].c.clientWidth) continue;
         draw(state[i]); prace = true;
       }
-      if (prace) requestAnimationFrame(loop); else bezi = false;
+      if (prace && (uspora < 2 || hover)) requestAnimationFrame(loop); else { bezi = false; posledni = 0; }
     }
     function probud() { if (!bezi) { bezi = true; requestAnimationFrame(loop); } }
     probud();
