@@ -5,12 +5,63 @@
    Global Styles (webflow/global-styles.html). */
 (function () {
   'use strict';
+  // Ve Webflow (Designer, náhled se zapnutým vlastním kódem) drží stránku React.
+  // Skript v ní přesouvá prvky a React by při dalším překreslení spadl na bílou
+  // stránku, proto se tu nespouští. Web na *.webflow.io a ostré doméně běží celý.
+  if (/(^|\.)webflow\.com$/.test(location.hostname)) return;
   var D = document, R = D.documentElement;
   var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var IO = 'IntersectionObserver' in window;
+  // Telefon a tablet: žádný nekonečný pohyb. Pozadí se nakreslí jednou, karty,
+  // záložky ani fotky se samy nestřídají, posun fotek při scrollu je vypnutý.
+  // Náběhy při příjezdu a všechno, co spustí dotyk, zůstává.
+  var KLID = matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)').matches;
+  function videt(e) { if (D.hidden) return false; var b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }
+  if (KLID) R.classList.add('ev-klid');
   function $$(s, r) { return [].slice.call((r || D).querySelectorAll(s)); }
   function el(tag, cls, html) { var e = D.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
   R.classList.add('ev-js');
+
+  /* 00. Česká sazba: jednopísmenné předložky a spojky, čísla s jednotkou
+     a tisíce drží na řádku pohromadě. Texty v Designeru zůstávají čisté,
+     pevné mezery doplní skript, takže platí i pro texty přidané později. */
+  (function () {
+    var vynech = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|CODE|PRE)$/;
+    var w = D.createTreeWalker(D.body, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+      if (vynech.test(n.parentNode.nodeName) || !/\S \S/.test(' ' + n.data) && !/ $/.test(n.data)) continue;
+      var t = n.data
+        .replace(/(^|[\s(„])([ksvzouai]) (?=\S|$)/gi, '$1$2\u00a0')
+        .replace(/([\s\u00a0][ksvzouai]) (?=\S|$)/gi, '$1\u00a0')
+        .replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0')
+        .replace(/(\d) (?=(?:%|Kč|let|roky?|minut|měsíc|systém|lid|firem|klient))/g, '$1\u00a0');
+      if (t !== n.data) n.data = t;
+    }
+  })();
+
+  // Formulář poptávky (blok 20) opustí patičku dřív, než se začne měřit její
+  // výška, jinak by závěrečná sekce po načtení poskočila.
+  var POPTAVKA = window.HTMLDialogElement && D.querySelector('.form_component[data-poptavka]');
+  if (POPTAVKA) POPTAVKA.parentNode.removeChild(POPTAVKA);
+
+  /* 0000. Pás jmen je ve stránce dvakrát kvůli nekonečnému posunu.
+     Druhou kopii čtečky nečtou a bez animací se neukazuje. */
+  $$('.hero_logos-track').forEach(function (t) {
+    var p = [].slice.call(t.children), n = p.length / 2;
+    if (n % 1 || !n || p[0].textContent !== p[n].textContent) return;
+    p.slice(n).forEach(function (x) { x.setAttribute('aria-hidden', 'true'); if (REDUCED) x.style.display = 'none'; });
+  });
+
+  /* 0000b. Pás jmen a plavání dlaždic v heru běží, jen když jsou na očích. */
+  if (IO) $$('.hero_logos-window, .heroArt').forEach(function (x) {
+    x.classList.add('ev-stoji');
+    new IntersectionObserver(function (es) { x.classList.toggle('ev-stoji', !es[es.length - 1].isIntersecting); }).observe(x);
+  });
+
+  /* 000. Rok v patičce se drží aktuální sám. */
+  $$('.footer_bottom p').forEach(function (p) {
+    if (/^©\s*\d{4}/.test(p.textContent)) p.textContent = p.textContent.replace(/\d{4}/, Math.max(2026, new Date().getFullYear()));
+  });
 
   // Tmavá sekce = podklad s nízkým jasem. Čte se ze stylu, ne z varianty
   // komponenty, aby to fungovalo pro každou tmavou sekci na webu.
@@ -29,7 +80,7 @@
         if (x.getBoundingClientRect().top < innerHeight) udelej(x); else zbyva++;
       });
       if (!zbyva) clearInterval(t);
-    }, ms || 500);
+    }, KLID ? 1500 : ms || 500);
   }
 
   /* 0. Tlačítka jako v návrhu: na najetí vyjede zleva kroužek se šipkou,
@@ -79,7 +130,7 @@
       sec.insertBefore(c, sec.firstChild);
       return c;
     });
-    var grainPat = null;
+    var grainPat = null, uspora = KLID ? 1 : 0;
     function grain(x) {
       if (grainPat) return grainPat;
       var g = D.createElement('canvas'); g.width = g.height = 160;
@@ -88,7 +139,7 @@
       gx.putImageData(im, 0, 0); grainPat = x.createPattern(g, 'repeat'); return grainPat;
     }
     function fit(c) {
-      var dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+      var dpr = uspora ? 1 : Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
       return [x, w, h];
@@ -118,7 +169,8 @@
       var c = P.c; if (!c.clientWidth || !P.vis) return;
       var f = fit(c), x = f[0], w = f[1], h = f[2];
       x.clearRect(0, 0, w, h);
-      var sd = P.seed, t = performance.now() / 1000;
+      var sd = P.seed, t = KLID ? 6 : performance.now() / 1000;
+      if (KLID) P.k = 1;
       if (P.on) { P.tx = P.mx; P.ty = P.my; }
       else {
         // dvě nesouměřitelné periody, 38 s a 29 s: dráha se neopakuje
@@ -153,6 +205,20 @@
     }
     // kreslí se jen to, co je vidět; bez kurzoru stačí 30 snímků za vteřinu
     var bezi = false, minuly = 0;
+    // Úspora na slabších zařízeních: když stránka po načtení drží pod zhruba
+    // 30 snímků za vteřinu, kreslí se nejdřív v základním rozlišení a řidčeji
+    // (1), a když to nestačí, pruhy zůstanou stát a ožijí jen pod kurzorem (2).
+    var posledni = 0, mereno = 0, soucet = 0, odkdy = Infinity;
+    function hlidej(ts) {
+      var dt = ts - posledni; posledni = ts;
+      if (uspora > 1 || ts < odkdy || dt > 1000 || dt <= 0) return;
+      mereno++; soucet += dt;
+      if (mereno < 24) return;
+      if (soucet / mereno > 34) uspora++;
+      mereno = soucet = 0;
+    }
+    function nacteno() { odkdy = performance.now() + 800; }
+    if (D.readyState === 'complete') nacteno(); else addEventListener('load', nacteno);
     // Odkrývaný závěr je fixní, pozorovatel by ho hlásil pořád jako vidět.
     // Kreslí se, jen když nad ním obsah stránky skutečně odjel.
     var hlavni = D.querySelector('.main-wrapper');
@@ -161,19 +227,31 @@
       if (!s.classList.contains('ev-odhal') || !hlavni) return null;
       return hlavni.getBoundingClientRect().bottom < innerHeight;
     }
+    // Klidový režim: jeden snímek na sekci, znovu jen když se změní její rozměr.
+    function jednou() {
+      bezi = false;
+      state.forEach(function (P) {
+        var z = zaverVidet(P); if (z !== null) P.vis = z;
+        var w = P.c.clientWidth, h = P.c.clientHeight;
+        if (!P.vis || !w || (P.w === w && Math.abs(P.h - h) < 2)) return;
+        P.w = w; P.h = h; P.init = false; draw(P);
+      });
+    }
     addEventListener('scroll', function () { probud(); }, { passive: true });
     function loop(ts) {
+      if (KLID) { jednou(); return; }
       var i, hover = false;
       for (i = 0; i < state.length; i++) { var z = zaverVidet(state[i]); if (z !== null) state[i].vis = z; }
       for (i = 0; i < state.length; i++) if (state[i].on) hover = true;
-      if (!hover && ts - minuly < 32) { requestAnimationFrame(loop); return; }
+      hlidej(ts);
+      if (!hover && ts - minuly < (uspora ? 64 : 32)) { requestAnimationFrame(loop); return; }
       minuly = ts;
       var prace = false;
       for (i = 0; i < state.length; i++) {
         if (!state[i].vis || !state[i].c.clientWidth) continue;
         draw(state[i]); prace = true;
       }
-      if (prace) requestAnimationFrame(loop); else bezi = false;
+      if (prace && (uspora < 2 || hover)) requestAnimationFrame(loop); else { bezi = false; posledni = 0; }
     }
     function probud() { if (!bezi) { bezi = true; requestAnimationFrame(loop); } }
     probud();
@@ -260,6 +338,7 @@
       fotky.forEach(function (f) { io.observe(f); });
       pojistka(fotky, function (f) { return f.classList.contains('odkryta'); }, odkryj);
     } else fotky.forEach(odkryj);
+    if (KLID) return;
     var ceka = false;
     function posun() {
       ceka = false;
@@ -323,6 +402,40 @@
       vloziVypln(b);
     });
     m.classList.add('ma-vypln');
+    // Telefon a tablet: nic se nestřídá, podbarví se řádek, jehož horní okraj
+    // při posouvání dojel do poloviny obrazovky. Podbarvený je vždy jen jeden.
+    if (KLID) {
+      var ceka = false, ted = null;
+      var podbarvi = function () {
+        ceka = false;
+        var rady = bunky.map(function (b) { return Math.round(b.getBoundingClientRect().top); });
+        var pul = innerHeight / 2, cil = null;
+        rady.forEach(function (t) { if (t <= pul && (cil === null || t > cil)) cil = t; });
+        var n = cil === null ? -1 : rady.indexOf(cil);
+        if (n === ted) return;
+        var dolu = ted === null || n > ted;
+        ted = n;
+        bunky.forEach(function (b, k) {
+          var on = n > -1 && Math.abs(rady[k] - cil) < 2;
+          if (on !== b.classList.contains('je-aktivni')) {
+            // výplň jede ve směru posouvání
+            b.style.setProperty('--vx', 1); b.style.setProperty('--vy', 0);
+            b.style.setProperty('--fo', on === dolu ? 'center top' : 'center bottom');
+            void b.offsetHeight;
+          }
+          b.classList.toggle('je-aktivni', on);
+        });
+        bunky.forEach(function (b, k) {
+          var pod = bunky.some(function (c, j) { return j > k && c.classList.contains('je-aktivni'); });
+          b.classList.toggle('bez-vodorovne', pod && !b.classList.contains('je-aktivni') && rady[k] === Math.max.apply(null, rady.filter(function (t) { return t < cil - 2; })));
+        });
+      };
+      var tikni = function () { if (!ceka) { ceka = true; requestAnimationFrame(podbarvi); } };
+      addEventListener('scroll', tikni, { passive: true });
+      addEventListener('resize', tikni);
+      podbarvi();
+      return;
+    }
     var i = 0, timer = null, rozjeto = false, DOBA = 1100, desk = matchMedia('(min-width: 992px)');
     // Cíl růstu = místo, které panelu v kartě zbude (výška karty minus
     // ostatní obsah a nejmenší mezera nad nadpisem), stejně jako u postupu.
@@ -363,7 +476,7 @@
       void bunky[n].offsetWidth;
       bunky[n].classList.add('odpocita');
     }
-    function dal() { ukaz((i + 1) % bunky.length); }
+    function dal() { if (videt(m)) ukaz((i + 1) % bunky.length); }
     function start() { if (REDUCED || timer) return; timer = setInterval(dal, 5200); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     bunky.forEach(function (b, k) {
@@ -396,16 +509,25 @@
       var ref = txt || fig;
       if (ref) { ref.parentNode.insertBefore(pan, ref); if (txt) inn.appendChild(txt); if (fig) inn.appendChild(fig); }
       var h = c.querySelector(':scope > h3');
-      if (h) { h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-controls', pan.id); }
+      // Tlačítko je uvnitř nadpisu, ne místo něj: nadpis tak zůstane v osnově
+      // stránky pro čtečky, vyhledávače i AI asistenty.
+      if (h) {
+        var bt = el('span', 'ev-otvirak');
+        while (h.firstChild) bt.appendChild(h.firstChild);
+        h.appendChild(bt); h.classList.add('ma-otvirak');
+        bt.setAttribute('role', 'button'); bt.tabIndex = 0; bt.setAttribute('aria-controls', pan.id);
+      }
       var poc = el('div', 'ev-poc', '<span>' + (k + 1) + '/' + cards.length + '</span><i></i>');
       poc.setAttribute('aria-hidden', 'true');
       c.appendChild(poc);
+      // Pod sebou (telefon, tablet) ukazuje šipka u nadpisu, že se karta otevírá.
+      if (h) { var zn = el('span', 'ev-znak'); zn.setAttribute('aria-hidden', 'true'); h.appendChild(zn); }
     });
     function panel(c) { return c.querySelector('.ev-panel'); }
     function stav(c, on) {
       c.classList.toggle('is-active', on);
       var n = c.querySelector('.flow_number'); if (n) n.classList.toggle('is-small', on);
-      var h = c.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
+      var h = c.querySelector(':scope > h3 > .ev-otvirak'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
     function otevri(c, pan) {
       pan.style.width = '';
@@ -476,8 +598,8 @@
     }
     zmer();
     addEventListener('resize', function () { clearTimeout(cas); cas = setTimeout(zmer, 200); });
-    var i = 0, timer = null, rozjeto = false;
-    function odpocet(c) { if (REDUCED) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
+    var i = 0, timer = null, rozjeto = false, odklad = null, otevreno = 0;
+    function odpocet(c) { if (REDUCED || KLID) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
     function open(card) {
       cards.forEach(function (c) {
         var pan = panel(c); if (!pan) return;
@@ -486,24 +608,31 @@
         c.classList.remove('odpocita');
       });
       i = cards.indexOf(card); odpocet(card);
-      linky(card);
+      linky(card); otevreno = Date.now();
+    }
+    // Pod sebou jde otevřenou kartu i sbalit. Fokus ji otevře těsně před
+    // klepnutím, proto se chvíli po otevření klepnutí nepočítá.
+    function sbal(c) {
+      if (!matchMedia('(max-width: 991px)').matches || Date.now() - otevreno < 600) return;
+      var pan = panel(c); if (!pan) return;
+      clearTimeout(pan._cas); zavri(c, pan); linky(null);
     }
     // Linky kolem otevřené karty zmizí, stejně jako u situací: její vlastní
     // a ta, kterou kreslí soused před ní (vpravo, na mobilu dole).
     function linky(card) {
       cards.forEach(function (c, k) {
-        var pred = cards[k + 1] === card;
+        var pred = !!card && cards[k + 1] === card;
         c.classList.toggle('bez-svisle', pred);
         c.classList.toggle('bez-vodorovne', pred);
       });
     }
-    function dal() { open(cards[(i + 1) % cards.length]); }
-    function start() { if (REDUCED || timer) return; timer = setInterval(dal, 5200); }
+    function dal() { if (videt(row)) open(cards[(i + 1) % cards.length]); }
+    function start() { if (REDUCED || KLID || timer) return; timer = setInterval(dal, 5200); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     if (!REDUCED) {
       // se skriptem se první krok zavře a otevře až animací
       cards.forEach(function (c) { var pan = panel(c); stav(c, false); if (pan) pan.hidden = true; });
-      var spust = function () { if (rozjeto) return; rozjeto = true; setTimeout(function () { open(cards[0]); start(); }, 2400); };
+      var spust = function () { if (rozjeto) return; rozjeto = true; odklad = setTimeout(function () { odklad = null; open(cards[0]); start(); }, 2400); };
       if (IO) {
         var io = new IntersectionObserver(function (es, o) { es.forEach(function (e) { if (e.isIntersecting) { spust(); o.unobserve(e.target); } }); }, { threshold: 0.25 });
         io.observe(row);
@@ -513,14 +642,18 @@
     } else { cards.forEach(function (c, k) { stav(c, k === 0); var pan = panel(c); if (pan) pan.hidden = k !== 0; }); linky(cards[0]); }
     var t = null;
     cards.forEach(function (c) {
-      var h = c.querySelector(':scope > h3');
-      function hned() { clearTimeout(t); if (!c.classList.contains('is-active')) open(c); }
-      c.addEventListener('click', hned);
+      var h = c.querySelector(':scope > h3 > .ev-otvirak');
+      // Kdo si krok vybere sám, tomu ho automatické střídání nepřepne:
+      // zruší se čekající spuštění i běžící časovač (znovu až po odjetí myší).
+      function prevezmi() { clearTimeout(t); clearTimeout(odklad); odklad = null; rozjeto = true; stop(); }
+      function hned() { prevezmi(); if (!c.classList.contains('is-active')) open(c); }
+      function prepni() { prevezmi(); if (c.classList.contains('is-active')) sbal(c); else open(c); }
+      c.addEventListener('click', prepni);
       if (h) {
         h.addEventListener('focus', hned);
-        h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hned(); } });
+        h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prepni(); } });
       }
-      c.addEventListener('mouseenter', function () { clearTimeout(t); t = setTimeout(function () { if (!c.classList.contains('is-active')) open(c); }, 110); });
+      c.addEventListener('mouseenter', function () { clearTimeout(t); t = setTimeout(function () { prevezmi(); if (!c.classList.contains('is-active')) open(c); }, 110); });
       c.addEventListener('mouseleave', function () { clearTimeout(t); });
     });
   })();
@@ -569,7 +702,7 @@
      adresy oddělené svislítkem). Běží jen když je na ně vidět. */
   (function () {
     var sloty = $$('[data-fotky]');
-    if (!sloty.length || REDUCED || !IO) return;
+    if (!sloty.length || REDUCED || KLID || !IO) return;
     sloty.forEach(function (slot, idx) {
       var zdroje = slot.getAttribute('data-fotky').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
       var a = slot.querySelector('img');
@@ -615,6 +748,8 @@
       }
       requestAnimationFrame(krok);
     }
+    // Na telefonu jsou dlaždice v heru klidné, čísla v nich rovnou platí.
+    if (matchMedia('(max-width: 767px)').matches) cisla = cisla.filter(function (e) { return !e.closest('.heroArt'); });
     if (REDUCED || !IO) { cisla.forEach(function (e) { e.textContent = e.dataset.do; }); return; }
     cisla.forEach(function (e) { e.textContent = e.dataset.od; });
     var io = new IntersectionObserver(function (es, o) {
@@ -670,7 +805,7 @@
       return [x, w, h];
     }
     function onScreen(c) { var r = c.getBoundingClientRect(); return r.bottom > -120 && r.top < innerHeight + 120 && r.width > 0; }
-    var gaugeV = REDUCED ? 0.42 : 0, gaugeT = 0.42;
+    var gaugeV = REDUCED || KLID ? 0.42 : 0, gaugeT = 0.42;
     function drawGauge(c) {
       var f = fit(c); if (!f) return; var x = f[0], w = f[1], h = f[2];
       gaugeV += (gaugeT - gaugeV) * 0.08;
@@ -717,7 +852,7 @@
       if (prace) requestAnimationFrame(loop); else bezi = false;
     }
     function probud() { if (!bezi) { bezi = true; requestAnimationFrame(loop); } }
-    setTimeout(probud, REDUCED ? 0 : 900);
+    setTimeout(probud, REDUCED || KLID ? 0 : 900);
     addEventListener('scroll', probud, { passive: true });
     addEventListener('resize', function () { hotovo = []; probud(); });
   })();
@@ -905,14 +1040,23 @@
       });
       if (count) count.innerHTML = '<b>' + ('0' + (i + 1)).slice(-2) + '</b> / ' + ('0' + tabs.length).slice(-2);
       posunJezdce();
+      // Pás záložek se posune, aby vybraná byla celá a další za ní vykukovala.
+      if (nav.scrollWidth > nav.clientWidth + 1) nav.scrollTo({ left: tabs[i].offsetLeft - (nav.clientWidth - tabs[i].offsetWidth) / 2, behavior: REDUCED ? 'auto' : 'smooth' });
       if (auto && !REDUCED) { void tabs[i].offsetWidth; tabs[i].classList.add('run'); }
     }
-    function start() { if (rucne || REDUCED) return; stop(); show(cur, true); timer = setInterval(function () { show((cur + 1) % tabs.length, true); }, DWELL); }
+    function start() { if (rucne || REDUCED || KLID) return; stop(); show(cur, true); timer = setInterval(function () { show((cur + 1) % tabs.length, true); }, DWELL); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     var start0 = tabs.findIndex(function (t) { return t.getAttribute('aria-selected') === 'true'; });
     show(start0 < 0 ? 0 : start0, false);
     posunLinky(); posunJezdce(true);
-    addEventListener('resize', function () { posunLinky(); posunJezdce(true); });
+    addEventListener('resize', function () { posunLinky(); posunJezdce(true); kraje(); });
+    // Do ztracena mizí ta strana pásu, kam se dá ještě posunout.
+    function kraje() {
+      nav.classList.toggle('je-dal', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+      nav.classList.toggle('je-zpet', nav.scrollLeft > 4);
+    }
+    nav.addEventListener('scroll', kraje, { passive: true });
+    kraje();
     tabs.forEach(function (t, i) {
       t.addEventListener('click', function () { rucne = true; stop(); show(i, false); });
       t.addEventListener('mouseenter', function () { stop(); show(i, false); });
@@ -954,14 +1098,19 @@
     var map = {};
     links.forEach(function (a) { var id = a.getAttribute('href').split('#')[1]; var s = id && D.getElementById(id); if (s) map[id] = a; });
     var ids = Object.keys(map); if (!ids.length) return;
+    // „Jak pracujeme“ má dvě sekce, odkaz vede na první z nich.
+    if (map.spoluprace) map['jak-pracujeme'] = map.spoluprace;
+    // Sledují se všechny sekce: v těch bez odkazu (úvod, situace, otázky)
+    // zvýraznění zmizí, jinak by v menu zůstala svítit předchozí položka.
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (en) {
-        var a = map[en.target.id]; if (!a || !en.isIntersecting) return;
-        links.forEach(function (l) { l.removeAttribute('aria-current'); });
-        a.setAttribute('aria-current', 'true');
+        if (!en.isIntersecting) return;
+        var a = map[en.target.id];
+        links.forEach(function (l) { if (l !== a) l.removeAttribute('aria-current'); });
+        if (a) a.setAttribute('aria-current', 'true');
       });
     }, { rootMargin: '-45% 0px -45% 0px' });
-    ids.forEach(function (id) { io.observe(D.getElementById(id)); });
+    $$('.section_hero, .section_layout').forEach(function (s) { io.observe(s); });
   })();
 
   /* 18. Video jako popup. Přehrávač vyroste ze spouštěče (FLIP), iframe
@@ -1015,5 +1164,254 @@
     d.addEventListener('click', function (e) { if (e.target === d) zavri(); });
     d.addEventListener('cancel', zastav);
     d.addEventListener('close', function () { zastav(); if (d._zpet) d._zpet.focus(); });
+  })();
+
+  /* 19. Případové studie: detail vyjede zprava. Obsah je v sekci Reference
+     jako běžné prvky (.case_list > .case_component s ID), dlaždice na něj
+     vede kotvou (.ref_link). Bez skriptu detaily zůstanou pod dlaždicemi.
+     Adresa nese kotvu případu, takže jde poslat odkazem; Zpět panel zavře. */
+  (function () {
+    var seznam = D.querySelector('.case_list');
+    if (!seznam || !window.HTMLDialogElement) return;
+    var pripady = $$(':scope > .case_component[id]', seznam);
+    var odkazy = $$('a.ref_link[href*="#"]');
+    if (!pripady.length || !odkazy.length) return;
+    var SIPKA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    var d = el('dialog', 'pdlg');
+    d.innerHTML = '<div class="pdlgBar"><p class="pdlgPoc">Případová studie <b></b></p>' +
+      '<button class="pdlgB je-zpet" type="button" aria-label="Předchozí případová studie">' + SIPKA + '</button>' +
+      '<button class="pdlgB je-dal" type="button" aria-label="Další případová studie">' + SIPKA + '</button>' +
+      '<button class="pdlgB je-zavri" type="button" aria-label="Zavřít detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+      '<div class="pdlgTelo"></div>';
+    var telo = d.querySelector('.pdlgTelo'), pocet = d.querySelector('.pdlgPoc b'), zavriB = d.querySelector('.je-zavri');
+    // ID si drží skript. Kdyby zůstalo na prvku, webflow.js by po klepnutí na
+    // dlaždici posunul stránku pod panelem k němu a po zavření by byla jinde.
+    var kotvy = pripady.map(function (p) { return p.id; });
+    pripady.forEach(function (p) {
+      p.hidden = true;
+      var t = p.querySelector('.case_title');
+      if (t) { t.id = p.id + '-nadpis'; t.tabIndex = -1; }
+      p.removeAttribute('id');
+      telo.appendChild(p);
+    });
+    // Výzva na konci panelu: kopie hlavního tlačítka webu, ať drží stejný vzhled i cíl.
+    var vzor = D.querySelector('.main-wrapper a.button[href$="#poptavka"]');
+    if (vzor) {
+      var pata = el('div', 'pdlgPata', '<p>Řešíte něco podobného?</p>');
+      pata.appendChild(vzor.cloneNode(true));
+      telo.appendChild(pata);
+      pata.querySelector('a').addEventListener('click', function () {
+        nastavAdresu('', false); zpetNa = null; hned();
+      });
+    }
+    seznam.hidden = true;
+    D.body.appendChild(d);
+
+    var ted = -1, zpetNa = null, vlozeno = false, zavira = false, misto = null;
+    function index(hash) { for (var i = 0; i < pripady.length; i++) if ('#' + kotvy[i] === hash) return i; return -1; }
+    function odkazNa(i) { return odkazy.filter(function (a) { return index(a.hash) === i; })[0] || null; }
+    function nastavAdresu(hash, nova) {
+      history[nova ? 'pushState' : 'replaceState'](null, '', location.pathname + location.search + hash);
+    }
+    function ukaz(i, smer) {
+      ted = i;
+      pripady.forEach(function (p, j) { p.hidden = j !== i; });
+      pocet.textContent = (i + 1) + ' / ' + pripady.length;
+      d.setAttribute('aria-labelledby', kotvy[i] + '-nadpis');
+      telo.scrollTop = 0;
+      if (smer && !REDUCED && pripady[i].animate) {
+        pripady[i].animate([{ opacity: 0, transform: 'translateX(' + smer * 28 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
+      }
+    }
+    function otevri(i, spoustec) {
+      ukaz(i, 0);
+      if (d.open) return;
+      zpetNa = spoustec || null;
+      misto = spoustec ? { prvek: spoustec, top: spoustec.getBoundingClientRect().top } : null;
+      // místo po posuvníku drží odsazení, ať stránka pod panelem neuskočí
+      R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
+      R.classList.add('ma-panel');
+      d.classList.remove('zavira');
+      d.showModal();
+      zavriB.focus({ preventScroll: true });
+    }
+    function hned() {
+      d.classList.remove('zavira'); zavira = false; vlozeno = false;
+      R.classList.remove('ma-panel');
+      R.style.paddingRight = '';
+      if (d.open) d.close();
+      if (zpetNa) zpetNa.focus({ preventScroll: true });
+      zpetNa = null;
+      vratMisto();
+      // Krok zpět v historii dobíhá v Safari až po zavření.
+      requestAnimationFrame(vratMisto);
+      setTimeout(function () { vratMisto(); if (history.scrollRestoration) history.scrollRestoration = 'auto'; }, 120);
+    }
+    // Po zavření je dlaždice na obrazovce přesně tam, kde na ni návštěvník
+    // klepl, i když se mezitím nad ní změnila výška stránky.
+    function vratMisto() {
+      if (d.open || !misto) return;
+      var o = misto.prvek.getBoundingClientRect().top - misto.top;
+      if (Math.abs(o) > 1) scrollBy({ top: o, behavior: 'instant' });
+    }
+    function zavri() {
+      if (!d.open || zavira) return;
+      zavira = true;
+      if (REDUCED) { hned(); return; }
+      d.classList.add('zavira');
+      setTimeout(hned, 340);
+    }
+    // Zavření z panelu uklidí i adresu: buď krokem zpět, nebo přepisem.
+    function zavriSAdresou() {
+      if (zavira) return;
+      if (vlozeno) { vlozeno = false; history.back(); } else nastavAdresu('', false);
+      zavri();
+    }
+    function posun(o) {
+      var i = (ted + o + pripady.length) % pripady.length;
+      ukaz(i, o);
+      nastavAdresu('#' + kotvy[i], false);
+      zpetNa = odkazNa(i) || zpetNa;
+    }
+    // Vedle dlaždic otevírají detail i tlačítka v textu (příběh Zeppelinu).
+    $$('.main-wrapper a[href*="#pripad-"]').forEach(function (a) {
+      var i = index(a.hash);
+      if (i < 0) return;
+      a.setAttribute('aria-haspopup', 'dialog');
+      var karta = odkazy.indexOf(a) > -1 && a.closest('.cells_item');
+      if (karta) karta.classList.add('ev-pripad');
+      a.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+        e.preventDefault();
+        // Prohlížeč nesmí při kroku zpět vracet posun sám, vrátí ho skript.
+        if (history.scrollRestoration) history.scrollRestoration = 'manual';
+        nastavAdresu(a.hash, true); vlozeno = true;
+        otevri(i, a);
+      });
+    });
+    d.querySelector('.je-zpet').addEventListener('click', function () { posun(-1); });
+    d.querySelector('.je-dal').addEventListener('click', function () { posun(1); });
+    zavriB.addEventListener('click', zavriSAdresou);
+    d.addEventListener('cancel', function (e) { e.preventDefault(); zavriSAdresou(); });
+    // Zavírá jen stisk i puštění na pozadí, ne tažení výběru textu z panelu ven.
+    var dole = false;
+    d.addEventListener('pointerdown', function (e) { dole = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target === d && dole) zavriSAdresou(); });
+    addEventListener('popstate', function () {
+      var i = index(location.hash);
+      if (i < 0) zavri(); else { vlozeno = false; otevri(i, odkazNa(i)); }
+    });
+    var start = index(location.hash);
+    if (start > -1) {
+      var cil = odkazNa(start);
+      if (cil) cil.closest('.cells_component').scrollIntoView({ block: 'center', behavior: 'instant' });
+      otevri(start, cil);
+    }
+  })();
+
+  /* 20. Poptávka konzultace: formulář z patičky (.form_component, #poptavka)
+     se otevírá v okně. Vede na něj každý odkaz s kotvou #poptavka a jde ho
+     poslat i přímo adresou. Bez skriptu zůstane formulář dole na stránce. */
+  (function () {
+    var f = POPTAVKA;
+    if (!f) return;
+    var KOTVA = '#' + f.id, zpet = null, dole = false;
+    var d = el('dialog', 'fdlg', '<button class="pdlgB fdlgX" type="button" aria-label="Zavřít formulář"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>');
+    var nadpis = f.querySelector('.form_heading'), uvod = f.querySelector('.form_lead');
+    if (nadpis) { nadpis.tabIndex = -1; d.setAttribute('aria-labelledby', nadpis.id); }
+    if (uvod) d.setAttribute('aria-describedby', uvod.id);
+    // Bez ID nemá webflow.js na co posouvat stránku ani čím měnit adresu.
+    f.removeAttribute('id');
+    // Výchozí ukázkový text polí z Webflow, popisek nese štítek nad polem.
+    $$('[placeholder="Example text"]', f).forEach(function (x) { x.removeAttribute('placeholder'); });
+    d.appendChild(f);
+    D.body.appendChild(d);
+
+    function otevri(spoustec) {
+      if (d.open) return;
+      zpet = spoustec || null;
+      R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
+      R.classList.add('ma-panel');
+      d.classList.remove('zavira');
+      d.showModal();
+      // Na dotyku nevyskočí klávesnice přes nadpis, na počítači se rovnou píše.
+      var cil = KLID || d.classList.contains('je-hotovo') ? nadpis : f.querySelector('input:not([type=hidden])');
+      if (cil) cil.focus({ preventScroll: true });
+      d.scrollTop = 0;
+    }
+    function hned() {
+      d.classList.remove('zavira');
+      R.classList.remove('ma-panel');
+      R.style.paddingRight = '';
+      if (d.open) d.close();
+      d.style.transform = '';
+      if (location.hash === KOTVA) history.replaceState(null, '', location.pathname + location.search);
+      // Tlačítko v zavřeném panelu případovky fokus nepřijme, vrátí se do hlavičky.
+      if (zpet && !zpet.offsetParent) zpet = D.querySelector('.navbar_component a[href$="' + KOTVA + '"]');
+      if (zpet) zpet.focus({ preventScroll: true });
+      zpet = null;
+    }
+    function zavri() {
+      if (!d.open || d.classList.contains('zavira')) return;
+      if (REDUCED) { hned(); return; }
+      d.classList.add('zavira');
+      setTimeout(hned, LIST.matches ? 380 : 240);
+    }
+    // Na telefonu je okno list, který vyjede zespodu a dá se stáhnout prstem dolů.
+    var LIST = matchMedia('(max-width: 767px)');
+    var uchop = el('span', 'fdlgUchop'); uchop.setAttribute('aria-hidden', 'true');
+    d.insertBefore(uchop, d.firstChild);
+    (function () {
+      var y0 = 0, x0 = 0, dy = 0, t0 = 0, tahne = false, muze = false;
+      d.addEventListener('touchstart', function (e) {
+        dy = 0; tahne = false;
+        muze = LIST.matches && e.touches.length === 1 && d.scrollTop <= 0 && !d.classList.contains('zavira') && !e.target.closest('input, textarea, select, button, iframe');
+        if (muze) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); }
+      }, { passive: true });
+      d.addEventListener('touchmove', function (e) {
+        if (!muze) return;
+        var y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
+        if (!tahne) {
+          if (Math.abs(y) < 6 && x < 6) return;
+          if (y <= 0 || x > y) { muze = false; return; }
+          tahne = true; d.classList.add('je-tazen');
+        }
+        e.preventDefault();
+        dy = Math.max(0, y);
+        d.style.transform = 'translateY(' + dy + 'px)';
+      }, { passive: false });
+      function pust() {
+        if (!tahne) return;
+        tahne = muze = false;
+        d.classList.remove('je-tazen');
+        // Dost daleko, nebo krátké švihnutí: list dojede dolů z místa, kde je.
+        if (dy > d.offsetHeight * 0.3 || (dy > 30 && dy / (Date.now() - t0) > 0.5)) zavri();
+        else d.style.transform = '';
+      }
+      d.addEventListener('touchend', pust);
+      d.addEventListener('touchcancel', pust);
+    })();
+    $$('a[href$="' + KOTVA + '"]').forEach(function (a) { a.setAttribute('aria-haspopup', 'dialog'); });
+    D.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href$="' + KOTVA + '"]');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      otevri(a);
+    });
+    d.querySelector('.fdlgX').addEventListener('click', zavri);
+    d.addEventListener('cancel', function (e) { e.preventDefault(); zavri(); });
+    // Zavírá jen stisk i puštění na pozadí, ne tažení výběru textu z okna ven.
+    d.addEventListener('pointerdown', function (e) { dole = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target === d && dole) zavri(); });
+    addEventListener('hashchange', function () { if (location.hash === KOTVA) otevri(null); });
+    if (location.hash === KOTVA) otevri(null);
+
+    // Po odeslání nechá jen poděkování a ohlásí konverzi měření (bez osobních údajů).
+    var ok = f.querySelector('.w-form-done');
+    if (ok) new MutationObserver(function () {
+      if (d.classList.contains('je-hotovo') || getComputedStyle(ok).display === 'none') return;
+      d.classList.add('je-hotovo');
+      (window.dataLayer = window.dataLayer || []).push({ event: 'poptavka_odeslana' });
+    }).observe(ok, { attributes: true, attributeFilter: ['style', 'class'] });
   })();
 })();
