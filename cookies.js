@@ -31,7 +31,7 @@
     gtm: "GTM-PPJH29V6",                   /* kontejner klienta; prázdné = lišta jen eviduje volbu */
     blokovat: ["sandboxedScripts", "awct", "gclidw", "sp"], /* šablona Cookiebotu, konverze Ads, Conversion Linker, remarketing */
     evidence: "",                          /* URL /exec Apps Scriptu klienta; doplní se, až ho klient nasadí */
-    ostre: false,                          /* true až po schválení textů klientem a souhlasu Vaška s ostrým spuštěním */
+    ostre: true,                           /* na ostré doméně lišta běží; vypnout = false (skript tam pak nedělá nic) */
     ostraDomena: /(^|\.)evolvedevpack\.cz$/, /* např. minimedica\.cz */
     klic: "ev-souhlas",
     dnyAno: 365,                           /* platnost souhlasu */
