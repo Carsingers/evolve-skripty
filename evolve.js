@@ -513,8 +513,8 @@
       var poc = el('div', 'ev-poc', '<span>' + (k + 1) + '/' + cards.length + '</span><i></i>');
       poc.setAttribute('aria-hidden', 'true');
       c.appendChild(poc);
-      // Pod sebou (telefon, tablet) ukazuje znaménko, že se karta otevírá.
-      var zn = el('span', 'ev-znak'); zn.setAttribute('aria-hidden', 'true'); c.appendChild(zn);
+      // Pod sebou (telefon, tablet) ukazuje šipka u nadpisu, že se karta otevírá.
+      if (h) { var zn = el('span', 'ev-znak'); zn.setAttribute('aria-hidden', 'true'); h.appendChild(zn); }
     });
     function panel(c) { return c.querySelector('.ev-panel'); }
     function stav(c, on) {
@@ -1337,6 +1337,7 @@
       R.classList.remove('ma-panel');
       R.style.paddingRight = '';
       if (d.open) d.close();
+      d.style.transform = '';
       if (location.hash === KOTVA) history.replaceState(null, '', location.pathname + location.search);
       // Tlačítko v zavřeném panelu případovky fokus nepřijme, vrátí se do hlavičky.
       if (zpet && !zpet.offsetParent) zpet = D.querySelector('.navbar_component a[href$="' + KOTVA + '"]');
@@ -1347,8 +1348,42 @@
       if (!d.open || d.classList.contains('zavira')) return;
       if (REDUCED) { hned(); return; }
       d.classList.add('zavira');
-      setTimeout(hned, 240);
+      setTimeout(hned, LIST.matches ? 380 : 240);
     }
+    // Na telefonu je okno list, který vyjede zespodu a dá se stáhnout prstem dolů.
+    var LIST = matchMedia('(max-width: 767px)');
+    var uchop = el('span', 'fdlgUchop'); uchop.setAttribute('aria-hidden', 'true');
+    d.insertBefore(uchop, d.firstChild);
+    (function () {
+      var y0 = 0, x0 = 0, dy = 0, t0 = 0, tahne = false, muze = false;
+      d.addEventListener('touchstart', function (e) {
+        dy = 0; tahne = false;
+        muze = LIST.matches && e.touches.length === 1 && d.scrollTop <= 0 && !d.classList.contains('zavira') && !e.target.closest('input, textarea, select, button, iframe');
+        if (muze) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); }
+      }, { passive: true });
+      d.addEventListener('touchmove', function (e) {
+        if (!muze) return;
+        var y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
+        if (!tahne) {
+          if (Math.abs(y) < 6 && x < 6) return;
+          if (y <= 0 || x > y) { muze = false; return; }
+          tahne = true; d.classList.add('je-tazen');
+        }
+        e.preventDefault();
+        dy = Math.max(0, y);
+        d.style.transform = 'translateY(' + dy + 'px)';
+      }, { passive: false });
+      function pust() {
+        if (!tahne) return;
+        tahne = muze = false;
+        d.classList.remove('je-tazen');
+        // Dost daleko, nebo krátké švihnutí: list dojede dolů z místa, kde je.
+        if (dy > d.offsetHeight * 0.3 || (dy > 30 && dy / (Date.now() - t0) > 0.5)) zavri();
+        else d.style.transform = '';
+      }
+      d.addEventListener('touchend', pust);
+      d.addEventListener('touchcancel', pust);
+    })();
     $$('a[href$="' + KOTVA + '"]').forEach(function (a) { a.setAttribute('aria-haspopup', 'dialog'); });
     D.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[href$="' + KOTVA + '"]');
