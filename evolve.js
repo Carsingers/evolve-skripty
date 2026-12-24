@@ -1200,7 +1200,7 @@
     seznam.hidden = true;
     D.body.appendChild(d);
 
-    var ted = -1, zpetNa = null, vlozeno = false, zavira = false, misto = 0;
+    var ted = -1, zpetNa = null, vlozeno = false, zavira = false, misto = null;
     function index(hash) { for (var i = 0; i < pripady.length; i++) if ('#' + kotvy[i] === hash) return i; return -1; }
     function odkazNa(i) { return odkazy.filter(function (a) { return index(a.hash) === i; })[0] || null; }
     function nastavAdresu(hash, nova) {
@@ -1220,7 +1220,7 @@
       ukaz(i, 0);
       if (d.open) return;
       zpetNa = spoustec || null;
-      misto = scrollY;
+      misto = spoustec ? { prvek: spoustec, top: spoustec.getBoundingClientRect().top } : null;
       // místo po posuvníku drží odsazení, ať stránka pod panelem neuskočí
       R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
       R.classList.add('ma-panel');
@@ -1240,8 +1240,13 @@
       requestAnimationFrame(vratMisto);
       setTimeout(function () { vratMisto(); if (history.scrollRestoration) history.scrollRestoration = 'auto'; }, 120);
     }
-    // Po zavření zůstane návštěvník přesně tam, kde detail otevřel.
-    function vratMisto() { if (!d.open && Math.abs(scrollY - misto) > 1) scrollTo({ top: misto, behavior: 'instant' }); }
+    // Po zavření je dlaždice na obrazovce přesně tam, kde na ni návštěvník
+    // klepl, i když se mezitím nad ní změnila výška stránky.
+    function vratMisto() {
+      if (d.open || !misto) return;
+      var o = misto.prvek.getBoundingClientRect().top - misto.top;
+      if (Math.abs(o) > 1) scrollBy({ top: o, behavior: 'instant' });
+    }
     function zavri() {
       if (!d.open || zavira) return;
       zavira = true;
