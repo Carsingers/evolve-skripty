@@ -27,7 +27,7 @@
      Reactu, který tam stránku drží, rozbije překreslení = bílá stránka. Na *.webflow.io a ostré doméně běží. */
   if (/(^|\.)webflow\.com$/.test(location.hostname)) return;
   var KONFIG = {
-    verze: "2026-12-24",              /* datum textu lišty (RRRR-MM-DD); změna textu = nová verze = všichni se zeptají znovu */
+    verze: "2026-12-24",              /* datum textu lišty (RRRR-MM-DD), text sám je ve Webflow v komponentě Footer; změna textu = nová verze = všichni se zeptají znovu */
     gtm: "GTM-PPJH29V6",                   /* kontejner klienta; prázdné = lišta jen eviduje volbu */
     blokovat: ["sandboxedScripts", "awct", "gclidw", "sp"], /* šablona Cookiebotu, konverze Ads, Conversion Linker, remarketing */
     evidence: "",                          /* URL /exec Apps Scriptu klienta; doplní se, až ho klient nasadí */
