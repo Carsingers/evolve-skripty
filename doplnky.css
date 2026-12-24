@@ -50,7 +50,7 @@
 .cookies_stav[hidden]{display:none}
 @media (max-width:767px){
 .cookies_component{bottom:calc(.75rem + env(safe-area-inset-bottom))!important}
-html.cookies-open .footer_component{padding-bottom:calc(var(--cookies-h,0px) + 1.5rem)}
+html.ev-lista .footer_component{padding-bottom:calc(var(--cookies-h,0px) + 1.5rem)}
 }
 @media (prefers-reduced-motion:reduce){.cookies_component.is-open{animation:none}}
 

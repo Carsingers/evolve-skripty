@@ -134,7 +134,8 @@
     });
     lista.hidden = false;
     lista.classList.add("is-open");
-    document.documentElement.classList.add("cookies-open");
+    /* Na <html> nikdy název s „cookie“ nebo „consent“: blokátory lišt (EasyList Cookie: .cookies-open) by skryly celou stránku. */
+    document.documentElement.classList.add("ev-lista");
     vyska();
     if (rucne) {
       predchoziFokus = document.activeElement;
@@ -147,7 +148,7 @@
     if (!lista) return;
     lista.classList.remove("is-open");
     lista.hidden = true;
-    document.documentElement.classList.remove("cookies-open");
+    document.documentElement.classList.remove("ev-lista");
     document.documentElement.style.removeProperty("--cookies-h");
     if (predchoziFokus && predchoziFokus.focus) { try { predchoziFokus.focus({ preventScroll: true }); } catch (e) {} }
     predchoziFokus = null;
