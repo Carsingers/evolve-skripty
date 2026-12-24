@@ -157,8 +157,8 @@ textarea.form_input{height:6rem;resize:vertical}
 .ev-flow>.cells_item.is-flow{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ev-flow .cells_item .flow_number{font-size:.8125rem;line-height:1.4;color:var(--_theme---text--accent)}
 .ev-flow .cells_item.is-active .flow_number{color:var(--ev-gold)}
-.ev-flow h3[role=button]{position:relative;padding-right:1.625rem}
-.ev-flow .is-active>h3[role=button]{cursor:pointer}
+.ev-flow h3.ma-otvirak{position:relative;padding-right:1.625rem}
+.ev-flow .is-active>h3.ma-otvirak{cursor:pointer}
 .ev-znak{display:block;position:absolute;top:50%;right:.125rem;width:.625rem;height:.625rem;margin-top:-.3125rem;color:var(--_theme---text--accent);transition:transform .5s var(--ev-plyn),color .4s var(--ev-ease)}
 .ev-znak::before{content:"";position:absolute;inset:0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-25%) rotate(45deg)}
 .is-active .ev-znak{color:var(--ev-gold);transform:rotate(180deg)}
@@ -169,3 +169,14 @@ textarea.form_input{height:6rem;resize:vertical}
 .js-foto .team_photo.ev-foto img{transform:none}
 @media (max-width:767px){.team_photo{aspect-ratio:8/5}}
 @media (prefers-reduced-motion:reduce){.ev-fill i,.ev-znak{transition:none}}
+
+/* Kroky postupu: tlačítko je uvnitř nadpisu (nahrazuje pravidla h3[role=button] z evolve.css) */
+.ev-otvirak{display:block}
+.ev-flow h3.ma-otvirak{cursor:pointer;transition:font-size .35s var(--ev-ease)}
+.ev-otvirak:focus-visible{outline:2px solid var(--ev-gold);outline-offset:4px}
+.js-mrizka .ev-flow>.ev-cell>h3.ma-otvirak{transition:font-size .35s var(--ev-ease),color .7s var(--ev-plyn),opacity .6s var(--ev-plyn) var(--dt,.95s),transform .6s var(--ev-plyn) var(--dt,.95s)}
+@media (min-width:992px){.ev-flow .is-active>h3.ma-otvirak{cursor:default}}
+
+/* Tlačítko v hlavičce: skript do něj vkládá druhou šipku, řádkové zarovnání by
+   tím hlavičku o 8 px zvýšilo a celá stránka by po načtení poskočila. */
+.navbar_button-wrapper{display:flex}

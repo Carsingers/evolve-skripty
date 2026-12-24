@@ -509,7 +509,14 @@
       var ref = txt || fig;
       if (ref) { ref.parentNode.insertBefore(pan, ref); if (txt) inn.appendChild(txt); if (fig) inn.appendChild(fig); }
       var h = c.querySelector(':scope > h3');
-      if (h) { h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-controls', pan.id); }
+      // Tlačítko je uvnitř nadpisu, ne místo něj: nadpis tak zůstane v osnově
+      // stránky pro čtečky, vyhledávače i AI asistenty.
+      if (h) {
+        var bt = el('span', 'ev-otvirak');
+        while (h.firstChild) bt.appendChild(h.firstChild);
+        h.appendChild(bt); h.classList.add('ma-otvirak');
+        bt.setAttribute('role', 'button'); bt.tabIndex = 0; bt.setAttribute('aria-controls', pan.id);
+      }
       var poc = el('div', 'ev-poc', '<span>' + (k + 1) + '/' + cards.length + '</span><i></i>');
       poc.setAttribute('aria-hidden', 'true');
       c.appendChild(poc);
@@ -520,7 +527,7 @@
     function stav(c, on) {
       c.classList.toggle('is-active', on);
       var n = c.querySelector('.flow_number'); if (n) n.classList.toggle('is-small', on);
-      var h = c.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
+      var h = c.querySelector(':scope > h3 > .ev-otvirak'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
     function otevri(c, pan) {
       pan.style.width = '';
@@ -635,7 +642,7 @@
     } else { cards.forEach(function (c, k) { stav(c, k === 0); var pan = panel(c); if (pan) pan.hidden = k !== 0; }); linky(cards[0]); }
     var t = null;
     cards.forEach(function (c) {
-      var h = c.querySelector(':scope > h3');
+      var h = c.querySelector(':scope > h3 > .ev-otvirak');
       // Kdo si krok vybere sám, tomu ho automatické střídání nepřepne:
       // zruší se čekající spuštění i běžící časovač (znovu až po odjetí myší).
       function prevezmi() { clearTimeout(t); clearTimeout(odklad); odklad = null; rozjeto = true; stop(); }
