@@ -402,6 +402,40 @@
       vloziVypln(b);
     });
     m.classList.add('ma-vypln');
+    // Telefon a tablet: nic se nestřídá, podbarví se řádek, jehož horní okraj
+    // při posouvání dojel do poloviny obrazovky. Podbarvený je vždy jen jeden.
+    if (KLID) {
+      var ceka = false, ted = null;
+      var podbarvi = function () {
+        ceka = false;
+        var rady = bunky.map(function (b) { return Math.round(b.getBoundingClientRect().top); });
+        var pul = innerHeight / 2, cil = null;
+        rady.forEach(function (t) { if (t <= pul && (cil === null || t > cil)) cil = t; });
+        var n = cil === null ? -1 : rady.indexOf(cil);
+        if (n === ted) return;
+        var dolu = ted === null || n > ted;
+        ted = n;
+        bunky.forEach(function (b, k) {
+          var on = n > -1 && Math.abs(rady[k] - cil) < 2;
+          if (on !== b.classList.contains('je-aktivni')) {
+            // výplň jede ve směru posouvání
+            b.style.setProperty('--vx', 1); b.style.setProperty('--vy', 0);
+            b.style.setProperty('--fo', on === dolu ? 'center top' : 'center bottom');
+            void b.offsetHeight;
+          }
+          b.classList.toggle('je-aktivni', on);
+        });
+        bunky.forEach(function (b, k) {
+          var pod = bunky.some(function (c, j) { return j > k && c.classList.contains('je-aktivni'); });
+          b.classList.toggle('bez-vodorovne', pod && !b.classList.contains('je-aktivni') && rady[k] === Math.max.apply(null, rady.filter(function (t) { return t < cil - 2; })));
+        });
+      };
+      var tikni = function () { if (!ceka) { ceka = true; requestAnimationFrame(podbarvi); } };
+      addEventListener('scroll', tikni, { passive: true });
+      addEventListener('resize', tikni);
+      podbarvi();
+      return;
+    }
     var i = 0, timer = null, rozjeto = false, DOBA = 1100, desk = matchMedia('(min-width: 992px)');
     // Cíl růstu = místo, které panelu v kartě zbude (výška karty minus
     // ostatní obsah a nejmenší mezera nad nadpisem), stejně jako u postupu.
@@ -439,12 +473,11 @@
         b.classList.toggle('bez-vodorovne', n >= 2 && k === n - 2);
         b.classList.remove('odpocita');
       });
-      if (KLID) return;
       void bunky[n].offsetWidth;
       bunky[n].classList.add('odpocita');
     }
     function dal() { if (videt(m)) ukaz((i + 1) % bunky.length); }
-    function start() { if (REDUCED || KLID || timer) return; timer = setInterval(dal, 5200); }
+    function start() { if (REDUCED || timer) return; timer = setInterval(dal, 5200); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     bunky.forEach(function (b, k) {
       b.setAttribute('tabindex', '0');
@@ -480,6 +513,8 @@
       var poc = el('div', 'ev-poc', '<span>' + (k + 1) + '/' + cards.length + '</span><i></i>');
       poc.setAttribute('aria-hidden', 'true');
       c.appendChild(poc);
+      // Pod sebou (telefon, tablet) ukazuje znaménko, že se karta otevírá.
+      var zn = el('span', 'ev-znak'); zn.setAttribute('aria-hidden', 'true'); c.appendChild(zn);
     });
     function panel(c) { return c.querySelector('.ev-panel'); }
     function stav(c, on) {
@@ -556,7 +591,7 @@
     }
     zmer();
     addEventListener('resize', function () { clearTimeout(cas); cas = setTimeout(zmer, 200); });
-    var i = 0, timer = null, rozjeto = false, odklad = null;
+    var i = 0, timer = null, rozjeto = false, odklad = null, otevreno = 0;
     function odpocet(c) { if (REDUCED || KLID) return; c.classList.remove('odpocita'); void c.offsetWidth; c.classList.add('odpocita'); }
     function open(card) {
       cards.forEach(function (c) {
@@ -566,13 +601,20 @@
         c.classList.remove('odpocita');
       });
       i = cards.indexOf(card); odpocet(card);
-      linky(card);
+      linky(card); otevreno = Date.now();
+    }
+    // Pod sebou jde otevřenou kartu i sbalit. Fokus ji otevře těsně před
+    // klepnutím, proto se chvíli po otevření klepnutí nepočítá.
+    function sbal(c) {
+      if (!matchMedia('(max-width: 991px)').matches || Date.now() - otevreno < 600) return;
+      var pan = panel(c); if (!pan) return;
+      clearTimeout(pan._cas); zavri(c, pan); linky(null);
     }
     // Linky kolem otevřené karty zmizí, stejně jako u situací: její vlastní
     // a ta, kterou kreslí soused před ní (vpravo, na mobilu dole).
     function linky(card) {
       cards.forEach(function (c, k) {
-        var pred = cards[k + 1] === card;
+        var pred = !!card && cards[k + 1] === card;
         c.classList.toggle('bez-svisle', pred);
         c.classList.toggle('bez-vodorovne', pred);
       });
@@ -598,10 +640,11 @@
       // zruší se čekající spuštění i běžící časovač (znovu až po odjetí myší).
       function prevezmi() { clearTimeout(t); clearTimeout(odklad); odklad = null; rozjeto = true; stop(); }
       function hned() { prevezmi(); if (!c.classList.contains('is-active')) open(c); }
-      c.addEventListener('click', hned);
+      function prepni() { prevezmi(); if (c.classList.contains('is-active')) sbal(c); else open(c); }
+      c.addEventListener('click', prepni);
       if (h) {
         h.addEventListener('focus', hned);
-        h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hned(); } });
+        h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prepni(); } });
       }
       c.addEventListener('mouseenter', function () { clearTimeout(t); t = setTimeout(function () { prevezmi(); if (!c.classList.contains('is-active')) open(c); }, 110); });
       c.addEventListener('mouseleave', function () { clearTimeout(t); });
@@ -698,6 +741,8 @@
       }
       requestAnimationFrame(krok);
     }
+    // Na telefonu jsou dlaždice v heru klidné, čísla v nich rovnou platí.
+    if (matchMedia('(max-width: 767px)').matches) cisla = cisla.filter(function (e) { return !e.closest('.heroArt'); });
     if (REDUCED || !IO) { cisla.forEach(function (e) { e.textContent = e.dataset.do; }); return; }
     cisla.forEach(function (e) { e.textContent = e.dataset.od; });
     var io = new IntersectionObserver(function (es, o) {
@@ -753,7 +798,7 @@
       return [x, w, h];
     }
     function onScreen(c) { var r = c.getBoundingClientRect(); return r.bottom > -120 && r.top < innerHeight + 120 && r.width > 0; }
-    var gaugeV = REDUCED ? 0.42 : 0, gaugeT = 0.42;
+    var gaugeV = REDUCED || KLID ? 0.42 : 0, gaugeT = 0.42;
     function drawGauge(c) {
       var f = fit(c); if (!f) return; var x = f[0], w = f[1], h = f[2];
       gaugeV += (gaugeT - gaugeV) * 0.08;
@@ -800,7 +845,7 @@
       if (prace) requestAnimationFrame(loop); else bezi = false;
     }
     function probud() { if (!bezi) { bezi = true; requestAnimationFrame(loop); } }
-    setTimeout(probud, REDUCED ? 0 : 900);
+    setTimeout(probud, REDUCED || KLID ? 0 : 900);
     addEventListener('scroll', probud, { passive: true });
     addEventListener('resize', function () { hotovo = []; probud(); });
   })();
@@ -988,6 +1033,8 @@
       });
       if (count) count.innerHTML = '<b>' + ('0' + (i + 1)).slice(-2) + '</b> / ' + ('0' + tabs.length).slice(-2);
       posunJezdce();
+      // Pás záložek se posune, aby vybraná byla celá a další za ní vykukovala.
+      if (nav.scrollWidth > nav.clientWidth + 1) nav.scrollTo({ left: tabs[i].offsetLeft - (nav.clientWidth - tabs[i].offsetWidth) / 2, behavior: REDUCED ? 'auto' : 'smooth' });
       if (auto && !REDUCED) { void tabs[i].offsetWidth; tabs[i].classList.add('run'); }
     }
     function start() { if (rucne || REDUCED || KLID) return; stop(); show(cur, true); timer = setInterval(function () { show((cur + 1) % tabs.length, true); }, DWELL); }
@@ -995,7 +1042,14 @@
     var start0 = tabs.findIndex(function (t) { return t.getAttribute('aria-selected') === 'true'; });
     show(start0 < 0 ? 0 : start0, false);
     posunLinky(); posunJezdce(true);
-    addEventListener('resize', function () { posunLinky(); posunJezdce(true); });
+    addEventListener('resize', function () { posunLinky(); posunJezdce(true); kraje(); });
+    // Do ztracena mizí ta strana pásu, kam se dá ještě posunout.
+    function kraje() {
+      nav.classList.toggle('je-dal', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+      nav.classList.toggle('je-zpet', nav.scrollLeft > 4);
+    }
+    nav.addEventListener('scroll', kraje, { passive: true });
+    kraje();
     tabs.forEach(function (t, i) {
       t.addEventListener('click', function () { rucne = true; stop(); show(i, false); });
       t.addEventListener('mouseenter', function () { stop(); show(i, false); });
@@ -1123,10 +1177,14 @@
       '<button class="pdlgB je-zavri" type="button" aria-label="Zavřít detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
       '<div class="pdlgTelo"></div>';
     var telo = d.querySelector('.pdlgTelo'), pocet = d.querySelector('.pdlgPoc b'), zavriB = d.querySelector('.je-zavri');
+    // ID si drží skript. Kdyby zůstalo na prvku, webflow.js by po klepnutí na
+    // dlaždici posunul stránku pod panelem k němu a po zavření by byla jinde.
+    var kotvy = pripady.map(function (p) { return p.id; });
     pripady.forEach(function (p) {
       p.hidden = true;
       var t = p.querySelector('.case_title');
       if (t) { t.id = p.id + '-nadpis'; t.tabIndex = -1; }
+      p.removeAttribute('id');
       telo.appendChild(p);
     });
     // Výzva na konci panelu: kopie hlavního tlačítka webu, ať drží stejný vzhled i cíl.
@@ -1142,8 +1200,8 @@
     seznam.hidden = true;
     D.body.appendChild(d);
 
-    var ted = -1, zpetNa = null, vlozeno = false, zavira = false;
-    function index(hash) { for (var i = 0; i < pripady.length; i++) if ('#' + pripady[i].id === hash) return i; return -1; }
+    var ted = -1, zpetNa = null, vlozeno = false, zavira = false, misto = 0;
+    function index(hash) { for (var i = 0; i < pripady.length; i++) if ('#' + kotvy[i] === hash) return i; return -1; }
     function odkazNa(i) { return odkazy.filter(function (a) { return index(a.hash) === i; })[0] || null; }
     function nastavAdresu(hash, nova) {
       history[nova ? 'pushState' : 'replaceState'](null, '', location.pathname + location.search + hash);
@@ -1152,7 +1210,7 @@
       ted = i;
       pripady.forEach(function (p, j) { p.hidden = j !== i; });
       pocet.textContent = (i + 1) + ' / ' + pripady.length;
-      d.setAttribute('aria-labelledby', pripady[i].id + '-nadpis');
+      d.setAttribute('aria-labelledby', kotvy[i] + '-nadpis');
       telo.scrollTop = 0;
       if (smer && !REDUCED && pripady[i].animate) {
         pripady[i].animate([{ opacity: 0, transform: 'translateX(' + smer * 28 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
@@ -1162,6 +1220,7 @@
       ukaz(i, 0);
       if (d.open) return;
       zpetNa = spoustec || null;
+      misto = scrollY;
       // místo po posuvníku drží odsazení, ať stránka pod panelem neuskočí
       R.style.paddingRight = Math.max(0, innerWidth - R.clientWidth) + 'px';
       R.classList.add('ma-panel');
@@ -1176,7 +1235,13 @@
       if (d.open) d.close();
       if (zpetNa) zpetNa.focus({ preventScroll: true });
       zpetNa = null;
+      vratMisto();
+      // Krok zpět v historii dobíhá v Safari až po zavření.
+      requestAnimationFrame(vratMisto);
+      setTimeout(function () { vratMisto(); if (history.scrollRestoration) history.scrollRestoration = 'auto'; }, 120);
     }
+    // Po zavření zůstane návštěvník přesně tam, kde detail otevřel.
+    function vratMisto() { if (!d.open && Math.abs(scrollY - misto) > 1) scrollTo({ top: misto, behavior: 'instant' }); }
     function zavri() {
       if (!d.open || zavira) return;
       zavira = true;
@@ -1193,7 +1258,7 @@
     function posun(o) {
       var i = (ted + o + pripady.length) % pripady.length;
       ukaz(i, o);
-      nastavAdresu('#' + pripady[i].id, false);
+      nastavAdresu('#' + kotvy[i], false);
       zpetNa = odkazNa(i) || zpetNa;
     }
     // Vedle dlaždic otevírají detail i tlačítka v textu (příběh Zeppelinu).
@@ -1206,6 +1271,8 @@
       a.addEventListener('click', function (e) {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
         e.preventDefault();
+        // Prohlížeč nesmí při kroku zpět vracet posun sám, vrátí ho skript.
+        if (history.scrollRestoration) history.scrollRestoration = 'manual';
         nastavAdresu(a.hash, true); vlozeno = true;
         otevri(i, a);
       });
